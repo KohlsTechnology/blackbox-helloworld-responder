@@ -27,7 +27,11 @@ import (
 var strHelloWorld = "Hello World!"
 
 func TestHTTP(t *testing.T) {
-	go httpHelloServer(8080)
+	go func() {
+		if err := httpHelloServer(8080); err != nil {
+			t.Errorf("HTTP server failed: %v", err)
+		}
+	}()
 	time.Sleep(time.Second)
 
 	resp, err := http.Get("http://127.0.0.1:8080")
@@ -48,7 +52,11 @@ func TestHTTP(t *testing.T) {
 }
 
 func TestTCP(t *testing.T) {
-	go tcpHelloServer(8081)
+	go func() {
+		if err := tcpHelloServer(8081); err != nil {
+			t.Errorf("TCP server failed: %v", err)
+		}
+	}()
 	time.Sleep(time.Second)
 
 	connection, err := net.Dial("tcp4", "127.0.0.1:8081")
