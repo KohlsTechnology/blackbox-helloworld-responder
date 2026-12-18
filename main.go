@@ -17,6 +17,7 @@ limitations under the License.
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -27,6 +28,8 @@ import (
 
 	"github.com/KohlsTechnology/blackbox-helloworld-responder/pkg/version"
 )
+
+const tcpWriteTimeout = 5 * time.Second
 
 func main() {
 	log.SetOutput(os.Stdout)
@@ -51,15 +54,22 @@ func main() {
 		}
 	}
 
-	// Start the TCP Responder
-	go tcpHelloServer(portTCP)
+	// Start the responders and surface startup errors from the main goroutine
+	errCh := make(chan error, 2)
+	go func() {
+		errCh <- tcpHelloServer(portTCP)
+	}()
+	go func() {
+		errCh <- httpHelloServer(portHTTP)
+	}()
 
-	// Start the HTTP Responder
-	httpHelloServer(portHTTP)
+	if err := <-errCh; err != nil {
+		log.Fatal(err)
+	}
 }
 
 // httpHelloServer starts a simple HelloWorld Web Server
-func httpHelloServer(port int) {
+func httpHelloServer(port int) error {
 	log.Printf("Starting 'Hello World!' HTTP Server on %d\n", port)
 	mux := http.NewServeMux()
 	httpsrv := &http.Server{
@@ -70,29 +80,43 @@ func httpHelloServer(port int) {
 		Handler:      mux,
 	}
 	mux.HandleFunc("/", httpHelloHandler)
-	log.Fatal(httpsrv.ListenAndServe())
+	if err := httpsrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
 }
 
-// httpHelloServer starts a simple HelloWorld TCP Server
-func tcpHelloServer(port int) {
+// tcpHelloServer starts a simple HelloWorld TCP Server
+func tcpHelloServer(port int) error {
 	log.Printf("Starting 'Hello World!' TCP Server on %d\n", port)
 	listener, err := net.Listen("tcp4", fmt.Sprintf(":%d", port))
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	defer listener.Close()
 
 	for {
 		connection, err := listener.Accept()
 		if err != nil {
-			log.Fatal(err)
+			if errors.Is(err, net.ErrClosed) {
+				return nil
+			}
+			return err
 		}
-		log.Printf("TCP %s\n", connection.RemoteAddr())
-		_, err = connection.Write([]byte(`Hello World!`))
-		if err != nil {
-			log.Println(err)
-		}
-		connection.Close()
+		go handleTCPConnection(connection)
+	}
+}
+
+// handleTCPConnection writes the greeting and closes the connection
+func handleTCPConnection(connection net.Conn) {
+	defer connection.Close()
+	log.Printf("TCP %s\n", connection.RemoteAddr())
+	if err := connection.SetWriteDeadline(time.Now().Add(tcpWriteTimeout)); err != nil {
+		log.Println(err)
+		return
+	}
+	if _, err := connection.Write([]byte(`Hello World!`)); err != nil {
+		log.Println(err)
 	}
 }
 
