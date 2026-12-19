@@ -81,9 +81,9 @@ $ TAG=v0.0.2 make tag
 
 How to manually create a release without relying on GitHub Actions.
 
-```bash
-TAG=v0.0.2 make tag
-GITHUB_TOKEN=xxx make clean release
+```
+$ TAG=v0.0.2 make tag
+$ GITHUB_TOKEN=xxx make clean release
 ```
 
 ### Test Release
