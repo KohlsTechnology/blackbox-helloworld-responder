@@ -97,6 +97,7 @@ type stubConn struct {
 	deadlineErr error
 	writeErr    error
 	written     []byte
+	closed      bool
 }
 
 func (c *stubConn) RemoteAddr() net.Addr {
@@ -104,6 +105,7 @@ func (c *stubConn) RemoteAddr() net.Addr {
 }
 
 func (c *stubConn) Close() error {
+	c.closed = true
 	return nil
 }
 
@@ -127,12 +129,19 @@ func TestHandleTCPConnectionDeadlineError(t *testing.T) {
 	if len(conn.written) != 0 {
 		t.Errorf("wrote %q after deadline error, wanted no write", string(conn.written))
 	}
+	if !conn.closed {
+		t.Error("connection was not closed after deadline error")
+	}
 }
 
 func TestHandleTCPConnectionWriteError(t *testing.T) {
 	conn := &stubConn{writeErr: errors.New("write failed")}
 
 	handleTCPConnection(conn)
+
+	if !conn.closed {
+		t.Error("connection was not closed after write error")
+	}
 }
 
 func TestServeTCPReturnsNilWhenListenerClosed(t *testing.T) {
