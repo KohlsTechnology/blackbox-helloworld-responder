@@ -94,7 +94,11 @@ func tcpHelloServer(port int) error {
 		return err
 	}
 	defer listener.Close()
+	return serveTCP(listener)
+}
 
+// serveTCP accepts connections until the listener is closed
+func serveTCP(listener net.Listener) error {
 	for {
 		connection, err := listener.Accept()
 		if err != nil {
